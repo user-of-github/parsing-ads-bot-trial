@@ -1,6 +1,6 @@
 import type { Config } from '../config/config.js';
 import { runPipeline, type PipelineResult } from './pipeline.js';
-import { renderMessages, renderTable } from '../report/report.js';
+import { renderMessages, renderHeader, renderTable } from '../report/report.js';
 import { createStorage } from '../storage/storage.js';
 import { sendMessages } from '../telegram/telegram.js';
 
@@ -10,11 +10,12 @@ export async function runOnce(config: Config): Promise<RunOnceResult> {
   const result = await runPipeline(config, storage);
 
   const messages = renderMessages(result.matches);
+  // An empty list renders as a short "nothing new yet" note, so it is sent too.
+  if (messages.length === 0) messages.push(renderHeader(result.matches));
   let telegramSent = 0;
   const telegramErrors: string[] = [];
 
-  // No new matches means no message at all: silence beats a "nothing found" ping.
-  const shouldSend = result.matches.length > 0 && config.telegram.token && config.telegram.chatIds.length > 0;
+  const shouldSend = messages.length > 0 && config.telegram.token && config.telegram.chatIds.length > 0;
 
   if (shouldSend) {
     const delivery = await sendMessages(messages, config.telegram);

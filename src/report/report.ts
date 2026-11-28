@@ -48,10 +48,23 @@ function formatDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-export function renderHeader(listings: RatedListing[]): string {
-  if (listings.length === 0) return '';
+/** Time-of-day greeting in Minsk time (UTC+3). */
+export function greeting(at: Date = new Date()): string {
+  const hour = Number.parseInt(
+    new Intl.DateTimeFormat('ru-RU', { hour: 'numeric', hour12: false, timeZone: 'Europe/Minsk' }).format(at),
+    10
+  );
 
-  return `Доброе утро! Вот подборка вакансий: ${listings.length}`;
+  if (hour >= 4 && hour < 12) return 'Доброе утро!';
+  if (hour < 18) return 'Добрый день!';
+
+  return 'Добрый вечер!';
+}
+
+export function renderHeader(listings: RatedListing[]): string {
+  if (listings.length === 0) return 'Привет! Новых вакансий по твоим критериям пока нет.';
+
+  return `${greeting()} Вот подборка вакансий: ${listings.length}`;
 }
 
 export function renderListingBlock(listing: RatedListing, index: number): string {
