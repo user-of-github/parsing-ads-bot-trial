@@ -1,0 +1,35 @@
+{
+  "name": "rabota-vacancy-radar",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Scans job listings by keywords, scores them with an LLM and sends matches to Telegram",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "tsx src/core/server.ts",
+    "start:local-console": "tsx --env-file-if-exists=.env src/core/cli-local.ts",
+    "start:ci": "tsx src/core/cli-local.ts",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "test": "tsx --test test/**/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "docker:build": "docker build -t rabota-radar .",
+    "docker:run": "docker run --rm -p 8080:8080 --env-file .env rabota-radar"
+  },
+  "dependencies": {
+    "cheerio": "^1.2.0",
+    "tsx": "^4.23.15"
+  },
+  "optionalDependencies": {
+    "@google-cloud/storage": "^7.14.0"
+  },
+  "devDependencies": {
+    "@stylistic/eslint-plugin": "^6.0.0",
+    "@types/node": "^24.19.2",
+    "eslint": "^10.16.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}

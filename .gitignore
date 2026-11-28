@@ -1,0 +1,10 @@
+node_modules/
+.env
+.env.local
+*.log
+pack-tmp/
+prod-tmp/
+data/
+test/
+.idea
+.vscode

@@ -1,0 +1,56 @@
+import type { Config } from '../config/config.js';
+import { runPipeline, type PipelineResult } from './pipeline.js';
+import { renderMessages, renderTable } from '../report/report.js';
+import { createStorage } from '../storage/storage.js';
+import { sendMessages } from '../telegram/telegram.js';
+
+/** Shared scenario for every entry point: run the pipeline, print and send the result. */
+export async function runOnce(config: Config): Promise<RunOnceResult> {
+  const storage = createStorage(config);
+  const result = await runPipeline(config, storage);
+
+  const messages = renderMessages(result.matches);
+  let telegramSent = 0;
+  const telegramErrors: string[] = [];
+
+  // No new matches means no message at all: silence beats a "nothing found" ping.
+  const shouldSend = result.matches.length > 0 && config.telegram.token && config.telegram.chatIds.length > 0;
+
+  if (shouldSend) {
+    const delivery = await sendMessages(messages, config.telegram);
+
+    telegramSent = delivery.sent;
+    telegramErrors.push(...delivery.errors);
+  }
+
+  return { ...result, messages, telegramSent, telegramErrors };
+}
+
+export interface RunOnceResult extends PipelineResult {
+  /** Ready-to-send messenger messages. */
+  messages: string[];
+  telegramSent: number;
+  telegramErrors: string[]
+}
+
+export function printResult(result: RunOnceResult, config: Config): void {
+  console.log('');
+  console.log(renderTable(result.matches));
+  console.log('');
+
+  for (const message of result.messages) {
+    console.log(message.replace(/<[^>]+>/g, ''));
+    console.log('');
+  }
+
+  console.log(
+    `Итог: найдено ${result.foundTotal}, проверено ${result.candidates}, `
+    + `подходит ${result.matches.length}, отложено ${result.deferred}, без оценки ${result.unscored}`
+  );
+
+  if (config.telegram.token) {
+    console.log(`Telegram: отправлено ${result.telegramSent} сообщений, ошибок ${result.telegramErrors.length}`);
+  }
+
+  if (config.dryRun) console.log('DRY_RUN: состояние не сохранено');
+}

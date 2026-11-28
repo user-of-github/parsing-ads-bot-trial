@@ -1,0 +1,16 @@
+node_modules
+data
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+*.log
+npm-debug.log*
+Dockerfile
+.dockerignore
+coverage
+test
+dist
+README.md
+AGENTS.md

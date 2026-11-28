@@ -1,0 +1,67 @@
+name: Radar
+
+# Триггеры:
+# - schedule: два прогона в день по cron (UTC, срабатывает с задержкой до ~40 мин):
+#   07:00 UTC = 10:00 Минск, 12:00 UTC = 15:00 Минск
+# - workflow_dispatch: кнопка «Run workflow» в UI для ручной проверки
+on:
+  schedule:
+    - cron: "0 7 * * *"
+    - cron: "0 12 * * *"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "Не отправлять в Telegram и не сохранять состояние"
+        type: boolean
+        default: false
+
+# Два прогона одновременно работать не должны.
+concurrency:
+  group: radar
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    # Прогон занимает ~40 с; 15 минут — запас на установку зависимостей.
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        # dev-зависимости (eslint, typescript) в прогоне не нужны.
+        run: npm ci --omit=dev --no-audit --no-fund
+
+      # При schedule контекст inputs пуст, поэтому флаг проверяем в shell,
+      # а не выражением в env: пустая строка не ломает сравнение.
+      - name: Scan listings
+        id: scan
+        env:
+          DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
+          DASHSCOPE_MODEL: ${{ vars.DASHSCOPE_MODEL || 'deepseek-v4.1-flash' }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          MATCH_THRESHOLD: ${{ vars.MATCH_THRESHOLD || '60' }}
+          AREA: ${{ vars.AREA || '1002' }}
+          MAX_CANDIDATES: ${{ vars.MAX_CANDIDATES || '40' }}
+          DRY_RUN_INPUT: ${{ inputs.dry-run }}
+        run: |
+          if [ "$DRY_RUN_INPUT" = "true" ]; then
+            echo "Режим DRY_RUN: состояние не сохраняется, Telegram не получит сообщений."
+            echo "dry_run=1" >> "$GITHUB_OUTPUT"
+            export DRY_RUN=1
+          else
+            echo "dry_run=0" >> "$GITHUB_OUTPUT"
+          fi
+
+          npm run start:ci
