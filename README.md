@@ -1,16 +1,16 @@
 # Job Listing Radar
 
-A Telegram bot that scans ads listings, scores them with an LLM and sends matches to Telegram. Configs and prompts are stored in Supabase project (Postgres DB tables)
+A Telegram bot that scans job listings, scores them with an LLM and sends matches to Telegram.
 
 ## Tech Stack
 
-- _TypeScript, Node.js_
-- _cheerio (HTML parsing)_
-- _Alibaba Cloud Model Studio API (deepseek v4.1-flash)_
-- _Supabase_
-- _Telegram Bot API_
-- _GitHub Actions (cron)_
-- _ESLint Stylistic_
+- TypeScript, Node.js 22.18+ (native type stripping, no build step)
+- cheerio (HTML parsing)
+- Alibaba Cloud DashScope LLM (deepseek-v4.1-flash)
+- Supabase (config + state, REST via fetch)
+- Telegram Bot API
+- GitHub Actions (triggered by Supabase pg_cron)
+- ESLint, node:test
 
 ## .env Structure
 

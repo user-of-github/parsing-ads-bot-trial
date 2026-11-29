@@ -1,5 +1,6 @@
-import { describeError, fetchJson } from '../core/http.js';
-import type { SeenState, SeenStorage } from '../core/types.js';
+import { describeError, fetchJson } from '../core/http.ts';
+import { STATE_RETENTION_DAYS } from '../config/constants.ts';
+import type { SeenState, SeenStorage } from '../core/types.ts';
 
 interface SeenRow {
   site: string;
@@ -8,26 +9,23 @@ interface SeenRow {
   found_at: string
 }
 
-interface NewSeenRow {
-  site: string;
-  vacancy_id: string;
-  title: string;
-  found_at: string
-}
-
 /**
  * State in Supabase, table `radar_seen`. The dedup key is `${site}:${vacancy_id}`,
- * matching the key in `SeenState`.
+ * matching the key in `SeenState`. Fields are kept via closure instead of
+ * parameter properties: native type stripping does not support them.
  */
 export class SupabaseSeenStorage implements SeenStorage {
-  public constructor(
-    private readonly supabaseUrl: string,
-    private readonly serviceKey: string
-  ) {}
+  private readonly url: string;
+  private readonly key: string;
+
+  public constructor(supabaseUrl: string, serviceKey: string) {
+    this.url = supabaseUrl;
+    this.key = serviceKey;
+  }
 
   public async load(): Promise<SeenState> {
     const rows = await fetchJson<SeenRow[]>(
-      `${this.supabaseUrl}/rest/v1/radar_seen?select=site,vacancy_id,title,found_at`,
+      `${this.url}/rest/v1/radar_seen?select=site,vacancy_id,title,found_at`,
       this.headers()
     );
 
@@ -56,8 +54,8 @@ export class SupabaseSeenStorage implements SeenStorage {
   }
 
   /** Inserts rows in a batch; duplicate keys are merged, not an error. */
-  private async insert(rows: NewSeenRow[]): Promise<void> {
-    const response = await fetch(`${this.supabaseUrl}/rest/v1/radar_seen`, {
+  private async insert(rows: SeenRow[]): Promise<void> {
+    const response = await fetch(`${this.url}/rest/v1/radar_seen`, {
       method: 'POST',
       headers: {
         ...this.headers(),
@@ -75,10 +73,10 @@ export class SupabaseSeenStorage implements SeenStorage {
 
   /** Deletes rows older than the retention period; failure is not fatal. */
   private async prune(): Promise<void> {
-    const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+    const cutoff = new Date(Date.now() - STATE_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
 
     const response = await fetch(
-      `${this.supabaseUrl}/rest/v1/radar_seen?found_at=lt.${cutoff}`,
+      `${this.url}/rest/v1/radar_seen?found_at=lt.${cutoff}`,
       {
         method: 'DELETE',
         headers: this.headers(),
@@ -93,18 +91,16 @@ export class SupabaseSeenStorage implements SeenStorage {
 
   private headers(): Record<string, string> {
     return {
-      apikey: this.serviceKey,
-      Authorization: `Bearer ${this.serviceKey}`
+      apikey: this.key,
+      Authorization: `Bearer ${this.key}`
     };
   }
 }
 
-function seenKey(site: string, vacancyId: string): string {
-  return `${site}:${vacancyId}`;
-}
+const seenKey = (site: string, vacancyId: string): string => `${site}:${vacancyId}`;
 
-function splitKey(key: string): { site: string; vacancy_id: string } {
+const splitKey = (key: string): { site: string; vacancy_id: string } => {
   const separator = key.indexOf(':');
 
   return { site: key.slice(0, separator), vacancy_id: key.slice(separator + 1) };
-}
+};

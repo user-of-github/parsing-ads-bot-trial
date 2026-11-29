@@ -1,7 +1,5 @@
 /** Environment-driven settings. Supabase is required for keywords, profile and prompt. */
 
-import { resolve } from 'node:path';
-
 import {
   DEFAULT_AREA,
   DEFAULT_BASE_URL,
@@ -12,8 +10,8 @@ import {
   LLM_CONCURRENCY,
   MAX_CANDIDATES_TO_RATE,
   MAX_PAGES_PER_KEYWORD
-} from './constants.js';
-import type { SiteConfig } from '../listings/listings.js';
+} from './constants.ts';
+import type { SiteConfig } from '../listings/listings.ts';
 
 export interface Config {
   keywords: string[];
@@ -24,9 +22,6 @@ export interface Config {
   maxCandidates: number;
   concurrency: number;
   site: SiteConfig;
-  statePath: string;
-  stateBucket: string;
-  stateObject: string;
   supabaseUrl: string;
   supabaseServiceKey: string;
   apiKey: string;
@@ -43,7 +38,7 @@ export interface TelegramConfig {
   chatIds: string[]
 }
 
-export function loadConfig(argv: string[], env: NodeJS.ProcessEnv): Config {
+export const loadConfig = (argv: string[], env: NodeJS.ProcessEnv): Config => {
   return {
     keywords: splitList(env.KEYWORDS) ?? [],
     area: argv.length > 0 ? argv[0]! : (env.AREA ?? DEFAULT_AREA),
@@ -55,9 +50,6 @@ export function loadConfig(argv: string[], env: NodeJS.ProcessEnv): Config {
       baseUrl: env.SEARCH_BASE_URL ?? DEFAULT_SEARCH_BASE_URL,
       site: env.SITE_ALIAS ?? DEFAULT_SITE_ALIAS
     },
-    statePath: resolve(env.STATE_PATH ?? 'data/sent.json'),
-    stateBucket: env.STATE_BUCKET ?? '',
-    stateObject: env.STATE_OBJECT ?? 'radar/sent.json',
     supabaseUrl: (env.SUPABASE_URL ?? '').replace(/\/$/, ''),
     supabaseServiceKey: env.SUPABASE_SERVICE_ROLE_KEY ?? '',
     apiKey: env.DASHSCOPE_API_KEY ?? '',
@@ -69,18 +61,18 @@ export function loadConfig(argv: string[], env: NodeJS.ProcessEnv): Config {
       chatIds: splitList(env.TELEGRAM_CHAT_ID) ?? []
     }
   };
-}
+};
 
-function splitList(raw: string | undefined): string[] | null {
+const splitList = (raw: string | undefined): string[] | null => {
   if (!raw) return null;
 
   const items = raw.split(',').map(item => item.trim()).filter(Boolean);
 
   return items.length > 0 ? items : null;
-}
+};
 
-function toInt(raw: string | undefined, fallback: number): number {
+const toInt = (raw: string | undefined, fallback: number): number => {
   const value = Number.parseInt(raw ?? '', 10);
 
   return Number.isFinite(value) ? value : fallback;
-}
+};

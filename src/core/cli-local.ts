@@ -1,9 +1,9 @@
-import { loadConfig } from '../config/config.js';
-import { printResult, runOnce } from './run.js';
-import { describeStorage } from '../storage/storage.js';
+import { loadConfig } from '../config/config.ts';
+import { printResult, runOnce } from './run.ts';
+import { describeStorage } from '../storage/storage.ts';
 
 /** Local console entry point: full run with a table printed to the terminal. */
-async function main(): Promise<number> {
+const main = async (): Promise<number> => {
   const config = loadConfig(process.argv.slice(2), process.env);
 
   console.log(`Ключевые слова: ${config.keywords.join(', ')}`);
@@ -25,7 +25,7 @@ async function main(): Promise<number> {
   printResult(result, config);
 
   return result.telegramErrors.length > 0 ? 1 : 0;
-}
+};
 
 main().then(
   code => {

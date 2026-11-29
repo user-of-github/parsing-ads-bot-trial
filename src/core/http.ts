@@ -7,7 +7,7 @@ import {
   REQUEST_TIMEOUT_MS,
   RETRY_DELAY_MS,
   USER_AGENT
-} from '../config/constants.js';
+} from '../config/constants.ts';
 
 /** Bot-check page marker: the site serves it with HTTP 200. */
 const CAPTCHA_MARKER = 'Подтвердите, что вы не робот';
@@ -23,7 +23,10 @@ const CAPTCHA_MARKER = 'Подтвердите, что вы не робот';
  * Browser-like headers are only sent to HTML pages: Supabase rejects
  * secret keys coming from browser user agents.
  */
-export async function fetchText(url: string, headers: Record<string, string> = {}): Promise<string> {
+export const fetchText = async (
+  url: string,
+  headers: Record<string, string> = {}
+): Promise<string> => {
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= REQUEST_RETRIES; attempt++) {
@@ -44,24 +47,24 @@ export async function fetchText(url: string, headers: Record<string, string> = {
   }
 
   throw new Error(`Не удалось загрузить ${url}: ${describeError(lastError)}`);
-}
+};
 
-export async function fetchJson<T>(url: string, headers: Record<string, string> = {}): Promise<T> {
+export const fetchJson = async <T>(
+  url: string,
+  headers: Record<string, string> = {}
+): Promise<T> => {
   const text = await fetchText(url, { Accept: 'application/json', ...headers });
 
   return JSON.parse(text) as T;
-}
+};
 
-export function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
+export const describeError = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
 /** The site returned a bot-check page instead of content. */
-export function isCaptcha(html: string): boolean {
-  return html.includes(CAPTCHA_MARKER);
-}
+export const isCaptcha = (html: string): boolean => html.includes(CAPTCHA_MARKER);
 
-async function requestOnce(url: string, headers: Record<string, string>): Promise<string> {
+const requestOnce = async (url: string, headers: Record<string, string>): Promise<string> => {
   const browserLike = headers.Accept === 'application/json';
   const siteHeaders = browserLike
     ? headers
@@ -82,4 +85,4 @@ async function requestOnce(url: string, headers: Record<string, string>): Promis
   }
 
   return response.text();
-}
+};

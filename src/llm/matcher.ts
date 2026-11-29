@@ -1,7 +1,5 @@
-import { setTimeout as delay } from 'node:timers/promises';
-
-import { MAX_DESCRIPTION_CHARS } from '../config/constants.js';
-import { describeError } from '../core/http.js';
+import { MAX_DESCRIPTION_CHARS } from '../config/constants.ts';
+import { describeError } from '../core/http.ts';
 
 export interface MatcherOptions {
   apiKey: string;
@@ -21,15 +19,16 @@ interface ChatResponse {
  * Scores a listing against the profile. The model replies with a single
  * number, so an answer costs ~2 tokens. Returns null when scoring fails.
  */
-export async function scoreListing(
+export const scoreListing = async (
   title: string,
   description: string,
   options: MatcherOptions
-): Promise<number | null> {
+): Promise<number | null> => {
   if (!options.apiKey) return null;
 
   const system = options.systemPrompt;
   if (!system) return null;
+
   const userContent = [
     `Кандидат: ${options.profile}`,
     `Объявление: ${title}`,
@@ -68,23 +67,23 @@ export async function scoreListing(
 
     return null;
   }
-}
+};
 
 /** Extracts the score: "72", "72%", "72 out of 100" all yield 72. */
-export function parseScore(content: string): number | null {
+export const parseScore = (content: string): number | null => {
   const match = content.match(/\d{1,3}/);
 
   if (!match) return null;
 
   return Math.max(0, Math.min(100, Number.parseInt(match[0], 10)));
-}
+};
 
 /** Runs tasks with a concurrency limit, preserving result order. */
-export async function mapWithConcurrency<T, R>(
+export const mapWithConcurrency = async <T, R>(
   items: T[],
   limit: number,
   worker: (item: T, index: number) => Promise<R>
-): Promise<R[]> {
+): Promise<R[]> => {
   const results = new Array<R>(items.length);
   let cursor = 0;
 
@@ -92,11 +91,10 @@ export async function mapWithConcurrency<T, R>(
     while (cursor < items.length) {
       const index = cursor++;
       results[index] = await worker(items[index]!, index);
-      if (cursor < items.length) await delay(100);
     }
   });
 
   await Promise.all(runners);
 
   return results;
-}
+};

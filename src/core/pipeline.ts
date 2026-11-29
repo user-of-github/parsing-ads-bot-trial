@@ -1,12 +1,11 @@
-import type { Config } from '../config/config.js';
-import { STATE_RETENTION_DAYS } from '../config/constants.js';
-import { describeError } from './http.js';
-import { mapWithConcurrency, scoreListing } from '../llm/matcher.js';
-import { loadRemoteConfig, type RemoteConfig } from '../storage/remote-config.js';
-
-import { filterUnseen, markSeen, mergeListings, pruneState } from './state.js';
-import type { Listing, RatedListing, SeenStorage } from './types.js';
-import { fetchDescription, searchByKeyword } from '../listings/listings.js';
+import type { Config } from '../config/config.ts';
+import { DESCRIPTION_CONCURRENCY, STATE_RETENTION_DAYS } from '../config/constants.ts';
+import { describeError } from './http.ts';
+import { mapWithConcurrency, scoreListing } from '../llm/matcher.ts';
+import { loadRemoteConfig, type RemoteConfig } from '../storage/remote-config.ts';
+import { filterUnseen, markSeen, mergeListings, pruneState } from './state.ts';
+import type { Listing, RatedListing, SeenStorage } from './types.ts';
+import { fetchDescription, searchByKeyword } from '../listings/listings.ts';
 
 export interface PipelineResult {
   /** Listings that passed the threshold. */
@@ -25,14 +24,15 @@ export interface PipelineResult {
  * Full pass: search by keywords, dedup, exclude processed listings,
  * score via LLM with bounded concurrency, filter by threshold.
  *
- * State is marked right after scoring: if Telegram delivery fails,
- * the listings are already in this run's report and will not be lost.
+ * Scoring runs in two phases. Descriptions are fetched with low
+ * concurrency (the site serves a bot-check page when hammered);
+ * LLM calls run with higher concurrency — the API has no captcha.
  */
-export async function runPipeline(
+export const runPipeline = async (
   config: Config,
   storage: SeenStorage,
   log: (message: string) => void = console.log
-): Promise<PipelineResult> {
+): Promise<PipelineResult> => {
   const remote = await loadRemoteSettings(config, log);
 
   // Environment KEYWORDS overrides Supabase: handy for one-off tests.
@@ -64,23 +64,48 @@ export async function runPipeline(
   log(`найдено ${foundTotal}, уникальных ${merged.length}, новых ${unseen.length}, к оценке ${candidates.length}`);
   if (deferred > 0) log(`остальные ${deferred} останутся на следующий запуск`);
 
+  log(`загрузка описаний, параллельно ${DESCRIPTION_CONCURRENCY}`);
+  const descriptions = await mapWithConcurrency(candidates, DESCRIPTION_CONCURRENCY, async listing => {
+    try {
+      return { listing, description: await fetchDescription(listing.url) };
+    } catch (error) {
+      log(`описание не получено ${listing.url}: ${describeError(error)}`);
+
+      return { listing, description: null };
+    }
+  });
+
+  const toScore = descriptions.filter(item => item.description !== null);
+  const unscoredDescriptions = descriptions.length - toScore.length;
+
   log(`оценка через ${config.model}, параллельно ${config.concurrency}`);
   const started = Date.now();
+  const total = toScore.length;
+  let position = 0;
 
-  const rated = await mapWithConcurrency(
-    candidates,
-    config.concurrency,
-    (listing, index) => rateOne(listing, config, remote, log, index + 1, candidates.length)
-  );
+  const rated: RatedListing[] = await mapWithConcurrency(toScore, config.concurrency, async item => {
+    const score = await scoreListing(item.listing.title, item.description, {
+      apiKey: config.apiKey,
+      baseUrl: config.baseUrl,
+      model: config.model,
+      profile: remote.profileShort!,
+      systemPrompt: remote.systemPrompt ?? undefined
+    });
+
+    position++;
+    log(`[${position}/${total}] ${score ?? '—'}% ${item.listing.title} — ${item.listing.company}`);
+
+    return { ...item.listing, score };
+  });
 
   const matches = filterByThreshold(rated, config.threshold);
 
   for (const listing of rated) {
-    if (listing.score === null) continue;
-    markSeen(state, listing);
+    if (listing.score === null) markSeen(state, listing);
   }
 
-  const unscored = rated.filter(item => item.score === null).length;
+  // Failed descriptions are retried next run: they are not remembered.
+  const unscored = unscoredDescriptions + rated.filter(item => item.score === null).length;
   log(`оценено за ${((Date.now() - started) / 1000).toFixed(1)}с, подходит ${matches.length}, без оценки ${unscored}`);
 
   const pruned = pruneState(state, STATE_RETENTION_DAYS);
@@ -89,15 +114,17 @@ export async function runPipeline(
   if (!config.dryRun) await storage.save(state);
 
   return { matches, foundTotal, candidates: candidates.length, deferred, unscored };
-}
+};
 
 /** Keeps listings at or above the threshold; unscored ones are dropped. */
-export function filterByThreshold(rated: RatedListing[], threshold: number): RatedListing[] {
-  return rated.filter(item => item.score !== null && item.score >= threshold);
-}
+export const filterByThreshold = (rated: RatedListing[], threshold: number): RatedListing[] =>
+  rated.filter(item => item.score !== null && item.score >= threshold);
 
 /** Supabase is mandatory: keywords, profile and prompt come only from there. */
-async function loadRemoteSettings(config: Config, log: (message: string) => void): Promise<RemoteConfig> {
+const loadRemoteSettings = async (
+  config: Config,
+  log: (message: string) => void
+): Promise<RemoteConfig> => {
   if (!config.supabaseUrl || !config.supabaseServiceKey) {
     throw new Error('SUPABASE_URL и SUPABASE_SERVICE_ROLE_KEY обязательны: профиль и ключевые слова берутся из Supabase');
   }
@@ -111,37 +138,7 @@ async function loadRemoteSettings(config: Config, log: (message: string) => void
   if (!remote.keywords || remote.keywords.length === 0) throw new Error('radar_config.keywords не заполнен в Supabase');
 
   return remote;
-}
+};
 
-/** Fetches the description and scores it; one failed request must not kill the run. */
-async function rateOne(
-  listing: Listing,
-  config: Config,
-  remote: RemoteConfig,
-  log: (message: string) => void,
-  position: number,
-  total: number
-): Promise<RatedListing> {
-  try {
-    const description = await fetchDescription(listing.url);
-    const score = await scoreListing(listing.title, description, {
-      apiKey: config.apiKey,
-      baseUrl: config.baseUrl,
-      model: config.model,
-      profile: remote.profileShort!,
-      systemPrompt: remote.systemPrompt ?? undefined
-    });
-
-    log(`[${position}/${total}] ${score ?? '—'}% ${listing.title} — ${listing.company}`);
-
-    return { ...listing, score };
-  } catch (error) {
-    log(`[${position}/${total}] ошибка для ${listing.url}: ${describeError(error)}`);
-
-    return { ...listing, score: null };
-  }
-}
-
-function byPublicationDate(a: Listing, b: Listing): number {
-  return a.publishedAt.getTime() - b.publishedAt.getTime();
-}
+const byPublicationDate = (a: Listing, b: Listing): number =>
+  a.publishedAt.getTime() - b.publishedAt.getTime();

@@ -1,34 +1,28 @@
-import { STATE_VERSION } from '../config/constants.js';
-import type { Listing, SeenState } from './types.js';
+import { STATE_VERSION } from '../config/constants.ts';
+import type { Listing, SeenState } from './types.ts';
 
 /**
- * Pure state operations. Storage (file, GCS or Supabase) lives separately.
+ * Pure state operations. Storage lives in Supabase.
  * The dedup key is `${site}:${id}`: identical ids on different sites do not collide.
  */
 
-export function emptyState(): SeenState {
-  return { version: STATE_VERSION, seen: {} };
-}
+export const emptyState = (): SeenState => ({ version: STATE_VERSION, seen: {} });
 
-export function seenKey(site: string, id: string): string {
-  return `${site}:${id}`;
-}
+export const seenKey = (site: string, id: string): string => `${site}:${id}`;
 
-export function isSeen(state: SeenState, site: string, listingId: string): boolean {
-  return Object.hasOwn(state.seen, seenKey(site, listingId));
-}
+export const isSeen = (state: SeenState, site: string, listingId: string): boolean =>
+  Object.hasOwn(state.seen, seenKey(site, listingId));
 
-export function markSeen(state: SeenState, listing: Listing, at = new Date()): void {
+export const markSeen = (state: SeenState, listing: Listing, at = new Date()): void => {
   state.seen[seenKey(listing.site, listing.id)] = { title: listing.title, foundAt: at.toISOString() };
-}
+};
 
 /** Keeps only listings that are not in the state yet. */
-export function filterUnseen(state: SeenState, listings: Listing[]): Listing[] {
-  return listings.filter(listing => !isSeen(state, listing.site, listing.id));
-}
+export const filterUnseen = (state: SeenState, listings: Listing[]): Listing[] =>
+  listings.filter(listing => !isSeen(state, listing.site, listing.id));
 
 /** Drops entries older than `maxAgeDays`; returns the number removed. */
-export function pruneState(state: SeenState, maxAgeDays: number): number {
+export const pruneState = (state: SeenState, maxAgeDays: number): number => {
   const cutoff = Date.now() - maxAgeDays * 24 * 60 * 60 * 1000;
   let removed = 0;
 
@@ -42,10 +36,10 @@ export function pruneState(state: SeenState, maxAgeDays: number): number {
   }
 
   return removed;
-}
+};
 
 /** Merges per-keyword results, deduplicating by site+id. */
-export function mergeListings(lists: Listing[][]): Listing[] {
+export const mergeListings = (lists: Listing[][]): Listing[] => {
   const merged = new Map<string, Listing>();
 
   for (const list of lists) {
@@ -65,4 +59,4 @@ export function mergeListings(lists: Listing[][]): Listing[] {
   }
 
   return [...merged.values()];
-}
+};

@@ -1,20 +1,14 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { load } from 'cheerio';
 
-import { MAX_PAGES_PER_KEYWORD, REQUEST_DELAY_MS, SEARCH_PATH } from '../config/constants.js';
-import { fetchJson, fetchText } from '../core/http.js';
-import type { Listing } from '../core/types.js';
+import { MAX_PAGES_PER_KEYWORD, REQUEST_DELAY_MS, SEARCH_PATH } from '../config/constants.ts';
+import { fetchJson, fetchText } from '../core/http.ts';
+import type { Listing } from '../core/types.ts';
 
 interface RawListing {
   vacancyId: number;
   name: string;
   company?: { visibleName?: string; name?: string };
-  compensation?: {
-    from?: number;
-    to?: number;
-    currencyCode?: string;
-    noCompensation?: unknown
-  };
   publicationTime?: { $: string };
   creationTime?: string;
   area?: { name?: string };
@@ -47,12 +41,12 @@ export interface SiteConfig {
   site: string
 }
 
-export async function searchByKeyword(
+export const searchByKeyword = async (
   keyword: string,
   area: string,
   maxPages: number,
   site: SiteConfig
-): Promise<Listing[]> {
+): Promise<Listing[]> => {
   const totalPages = Math.min(maxPages, MAX_PAGES_PER_KEYWORD);
   const found: Listing[] = [];
 
@@ -69,9 +63,9 @@ export async function searchByKeyword(
   }
 
   return found;
-}
+};
 
-export function buildSearchUrl(keyword: string, area: string, page: number, site: SiteConfig): string {
+export const buildSearchUrl = (keyword: string, area: string, page: number, site: SiteConfig): string => {
   const params = new URLSearchParams({
     text: keyword,
     area,
@@ -80,35 +74,33 @@ export function buildSearchUrl(keyword: string, area: string, page: number, site
   });
 
   return `${site.baseUrl}${SEARCH_PATH}?${params.toString()}`;
-}
+};
 
-function normalizeListing(raw: RawListing, keyword: string, site: SiteConfig): Listing {
-  return {
-    id: String(raw.vacancyId),
-    site: site.site,
-    title: raw.name,
-    company: raw.company?.visibleName ?? raw.company?.name ?? '—',
-    url: raw.links?.desktop ?? `${site.baseUrl}/vacancy/${raw.vacancyId}`,
-    publishedAt: new Date(raw.publicationTime?.$ ?? raw.creationTime ?? Date.now()),
-    area: raw.area?.name ?? '—',
-    experience: EXPERIENCE_LABELS[raw.workExperience ?? ''] ?? raw.workExperience ?? '—',
-    workFormat: formatWorkFormats(raw.workFormats),
-    keywords: [keyword]
-  };
-}
+const normalizeListing = (raw: RawListing, keyword: string, site: SiteConfig): Listing => ({
+  id: String(raw.vacancyId),
+  site: site.site,
+  title: raw.name,
+  company: raw.company?.visibleName ?? raw.company?.name ?? '—',
+  url: raw.links?.desktop ?? `${site.baseUrl}/vacancy/${raw.vacancyId}`,
+  publishedAt: new Date(raw.publicationTime?.$ ?? raw.creationTime ?? Date.now()),
+  area: raw.area?.name ?? '—',
+  experience: EXPERIENCE_LABELS[raw.workExperience ?? ''] ?? raw.workExperience ?? '—',
+  workFormat: formatWorkFormats(raw.workFormats),
+  keywords: [keyword]
+});
 
-function formatWorkFormats(workFormats: RawListing['workFormats']): string {
+const formatWorkFormats = (workFormats: RawListing['workFormats']): string => {
   const codes = workFormats?.flatMap(item => item.workFormatsElement ?? []) ?? [];
   if (codes.length === 0) return '—';
 
   return codes.map(code => WORK_FORMAT_LABELS[code] ?? code).join(', ');
-}
+};
 
 /**
  * Listing description text, extracted from the listing page HTML.
  * Throws when the description is missing: scoring by title alone is random.
  */
-export async function fetchDescription(listingUrl: string): Promise<string> {
+export const fetchDescription = async (listingUrl: string): Promise<string> => {
   const html = await fetchText(listingUrl);
   const $ = load(html);
   const text = $('[data-qa="vacancy-description"]').text().replace(/\s+/g, ' ').trim();
@@ -118,4 +110,4 @@ export async function fetchDescription(listingUrl: string): Promise<string> {
   }
 
   return text;
-}
+};

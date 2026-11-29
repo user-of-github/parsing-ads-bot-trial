@@ -38,7 +38,10 @@ export const MAX_DESCRIPTION_CHARS = 4_000;
 
 export const MAX_CANDIDATES_TO_RATE = 40;
 
-export const LLM_CONCURRENCY = 3;
+export const LLM_CONCURRENCY = 6;
+
+// The site serves a bot-check page when hit too hard; descriptions stay gentle.
+export const DESCRIPTION_CONCURRENCY = 3;
 
 export const STATE_VERSION = 1;
 

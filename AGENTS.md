@@ -44,11 +44,9 @@ For scheduled runs without your own server see the
 |---|---|
 | `npm run start:local-console` | Full run with a table printed to the terminal. Telegram sends too, if configured. |
 | `npm run start:ci` | Same, but without `.env`: parameters come from the environment only. For GitHub Actions. |
-| `npm start` | HTTP server: `GET /health`, `POST /run`. For cloud schedulers. |
-| `npm test` | Tests (`node:test` via tsx). |
+| `npm test` | Tests (`node:test`, native type stripping). |
 | `npm run lint` / `lint:fix` | ESLint with stylistic rules. |
 | `npm run typecheck` | `tsc --noEmit`. |
-| `npm run docker:build` / `docker:run` | Build and run the container. |
 
 ## File structure
 
@@ -59,7 +57,6 @@ src/
     constants.ts        numeric and string constants
   core/
     cli-local.ts        local console entry point
-    server.ts           HTTP entry point (Cloud Run / Functions / cron)
     run.ts              shared scenario: pipeline + report + Telegram
     pipeline.ts         search -> dedup -> filter -> LLM scoring -> threshold
     state.ts            pure state operations (dedup, prune, merge)
@@ -71,9 +68,7 @@ src/
     matcher.ts          LLM scoring, concurrency limiting
   storage/
     remote-config.ts    reads radar_config from Supabase
-    storage.ts          storage backend selection
-    storage-file.ts     state in a local JSON file
-    storage-gcs.ts      state in Google Cloud Storage
+    storage.ts          storage entry point (Supabase)
     storage-supabase.ts state in Supabase (radar_seen)
   report/
     report.ts           console table and Telegram messages
@@ -83,8 +78,7 @@ migrations/             SQL for Supabase (schema + seed data)
 test/                   tests grouped by meaning, not by files
 .github/
   workflows/
-    radar.yml           cron run in GitHub Actions
-Dockerfile              image for Cloud Run
+    radar.yml           workflow triggered by Supabase pg_cron via repository_dispatch
 ```
 
 ## Environment variables
@@ -202,95 +196,28 @@ Watch the log: it should say `конфиг из Supabase: 5 из 5 ключей`
 
 ### Step 4. Schedule
 
-Already set: two runs a day, `cron: "0 7 * * *"` and `cron: "0 12 * * *"`
-— 07:00 UTC = 10:00 Minsk, 12:00 UTC = 15:00 Minsk.
+Scheduling lives in Supabase, not in GitHub: `pg_cron` calls the GitHub
+`repository_dispatch` API twice a day (07:00 and 12:00 UTC = 10:00 and
+15:00 Minsk). The workflow itself has no `schedule` trigger: GitHub's
+native cron turned out unreliable at peak hours.
 
-To change it, edit `.github/workflows/radar.yml`:
+Setup (one time, in the Supabase SQL Editor):
 
-```yaml
-on:
-  schedule:
-    - cron: "0 7 * * *"
-    - cron: "0 12 * * *"
-```
+1. Enable `pg_net`: `create extension if not exists pg_net;`
+2. Store a fine-grained PAT (Contents: Read and write on this repo only)
+   in `radar_config` under the key `github_token`.
+3. Create the function `trigger_radar_run()` and the cron jobs:
+   `cron.schedule('radar-morning', '0 7 * * *', ...)` and
+   `cron.schedule('radar-noon', '0 12 * * *', ...)`.
 
-Cron is in **UTC**. Minsk is UTC+3, so 06:00 UTC is 09:00 Minsk.
+Cron expressions in pg_cron are UTC-based. Minsk is UTC+3.
 
 ### Limitations
 
 | | |
 |---|---|
-| Cron accuracy | ±40 minutes, GitHub warns about this |
-| Minimum between runs | 5 minutes |
-| Disabling | after 60 days without repository activity |
-| Max per run | 6 hours (40 seconds needed) |
-
-## GCP deployment (Cloud Run + Cloud Scheduler)
-
-An alternative for when a foreign card appears: GCP billing is unavailable
-from Belarus. The Supabase config works here too.
-
-### Measured resources
-
-A real container run at a 256 MB limit:
-
-| Metric | Value |
-|---|---|
-| Run time | ~35 s (463 found, 40 scored) |
-| RAM peak | 120 MB |
-| Egress | 218 KB |
-| Ingress | 31 MB (free in GCP) |
-| CPU time | ~4 s |
-| Image size | 197 MB |
-
-Only egress is paid in GCP: 1 GB / 218 KB ≈ 4800 runs per month.
-At one run per day that is 0.6% of the quota.
-
-### Why Cloud Run, not e2-micro
-
-The e2-micro free tier is free, but an external IPv4 address costs
-**$3.65/mo**. Without an external IP the VM cannot reach the site, the LLM
-and Telegram. Cloud Run fits entirely into the free tier: **$0**.
-
-### Steps
-
-1. Build and push the image:
-   ```bash
-   gcloud builds submit --tag gcr.io/PROJECT_ID/rabota-radar
-   ```
-2. Create a state bucket:
-   ```bash
-   gsutil mb -l europe-west1 gs://PROJECT_ID-radar-state
-   ```
-3. Deploy the service:
-   ```bash
-   gcloud run deploy rabota-radar \
-     --image gcr.io/PROJECT_ID/rabota-radar \
-     --region europe-west1 \
-     --memory 512Mi --cpu 1 \
-     --timeout 300 \
-     --no-allow-unauthenticated \
-     --set-env-vars STATE_BUCKET=PROJECT_ID-radar-state,SUPABASE_URL=https://xxx.supabase.co \
-     --set-secrets DASHSCOPE_API_KEY=dashscope-key:latest,TELEGRAM_BOT_TOKEN=telegram-token:latest,SUPABASE_SERVICE_ROLE_KEY=supabase-key:latest
-   ```
-4. Secrets:
-   ```bash
-   echo -n "KEY" | gcloud secrets create dashscope-key --data-file=-
-   echo -n "TOKEN" | gcloud secrets create telegram-token --data-file=-
-   echo -n "KEY" | gcloud secrets create supabase-key --data-file=-
-   ```
-5. Schedule (Cloud Scheduler):
-   ```bash
-   gcloud scheduler jobs create http rabota-radar-daily \
-     --schedule "0 9 * * *" --time-zone "Europe/Minsk" \
-     --uri https://SERVICE_URL/run --http-method POST \
-     --oidc-service-account-email SCHEDULER_SA@PROJECT_ID.iam.gserviceaccount.com
-   ```
-
-If `STATE_BUCKET` is unset and Supabase is not configured, state is written
-to `/app/data/sent.json` inside the container. In Cloud Run this **does not
-work**: the filesystem is wiped between runs, and the bot would resend the
-same listings. In the cloud you need GCS or Supabase.
+| pg_cron accuracy | runs within a minute of the schedule |
+| Repository activity | GitHub disables workflows after 60 days without commits |
 
 ## Gotchas
 
@@ -335,12 +262,14 @@ after 90 days, so there is plenty of headroom.
 ## Development rules
 
 - No invented abstractions: code is split into functions and small classes
-  only where a second implementation exists (e.g. storage: file, GCS and
-  Supabase).
+  only where a second implementation plausibly exists.
 - Comments are minimal, in English, explaining "why", not "what".
 - Style is enforced by ESLint (Google TypeScript Style guide basis):
   single quotes, no trailing commas, semicolons, 2-space indent,
-  max line length 130.
+  max line length 130. Arrow functions over `function` declarations.
+- Node runs TypeScript natively (type stripping, `--experimental-strip-types`):
+  no tsx, no build step. Imports must use `.ts` extensions; parameter
+  properties are not supported.
 - New constants go to `constants.ts`, not inline.
 - New settings go to `config.ts` plus a line in `.env.example`.
 - New Supabase keys go to the `radar_config` table, read in `remote-config.ts`.

@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { describeError } from '../core/http.js';
+import { describeError } from '../core/http.ts';
 
 const TELEGRAM_API = 'https://api.telegram.org';
 
@@ -17,11 +17,11 @@ export interface TelegramResult {
 }
 
 /** Sends each text to each chat as a separate message. */
-export async function sendMessages(
+export const sendMessages = async (
   texts: string[],
   options: TelegramOptions,
   log: (message: string) => void = console.log
-): Promise<TelegramResult> {
+): Promise<TelegramResult> => {
   const result: TelegramResult = { sent: 0, errors: [] };
   const apiBase = options.apiBase ?? TELEGRAM_API;
 
@@ -41,9 +41,14 @@ export async function sendMessages(
   }
 
   return result;
-}
+};
 
-async function sendOne(text: string, chatId: string, token: string, apiBase: string): Promise<void> {
+const sendOne = async (
+  text: string,
+  chatId: string,
+  token: string,
+  apiBase: string
+): Promise<void> => {
   const response = await fetch(`${apiBase}/bot${token}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -61,4 +66,4 @@ async function sendOne(text: string, chatId: string, token: string, apiBase: str
 
     throw new Error(`HTTP ${response.status}: ${body.slice(0, 300)}`);
   }
-}
+};

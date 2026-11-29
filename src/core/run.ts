@@ -1,11 +1,11 @@
-import type { Config } from '../config/config.js';
-import { runPipeline, type PipelineResult } from './pipeline.js';
-import { renderMessages, renderHeader, renderTable } from '../report/report.js';
-import { createStorage } from '../storage/storage.js';
-import { sendMessages } from '../telegram/telegram.js';
+import type { Config } from '../config/config.ts';
+import { runPipeline, type PipelineResult } from './pipeline.ts';
+import { renderMessages, renderHeader, renderTable } from '../report/report.ts';
+import { createStorage } from '../storage/storage.ts';
+import { sendMessages } from '../telegram/telegram.ts';
 
 /** Shared scenario for every entry point: run the pipeline, print and send the result. */
-export async function runOnce(config: Config): Promise<RunOnceResult> {
+export const runOnce = async (config: Config): Promise<RunOnceResult> => {
   const storage = createStorage(config);
   const result = await runPipeline(config, storage);
 
@@ -25,7 +25,7 @@ export async function runOnce(config: Config): Promise<RunOnceResult> {
   }
 
   return { ...result, messages, telegramSent, telegramErrors };
-}
+};
 
 export interface RunOnceResult extends PipelineResult {
   /** Ready-to-send messenger messages. */
@@ -34,7 +34,7 @@ export interface RunOnceResult extends PipelineResult {
   telegramErrors: string[]
 }
 
-export function printResult(result: RunOnceResult, config: Config): void {
+export const printResult = (result: RunOnceResult, config: Config): void => {
   console.log('');
   console.log(renderTable(result.matches));
   console.log('');
@@ -54,4 +54,4 @@ export function printResult(result: RunOnceResult, config: Config): void {
   }
 
   if (config.dryRun) console.log('DRY_RUN: состояние не сохранено');
-}
+};

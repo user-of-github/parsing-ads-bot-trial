@@ -1,4 +1,4 @@
-import { fetchJson } from '../core/http.js';
+import { fetchJson } from '../core/http.ts';
 
 /**
  * Remote config in Supabase, table `radar_config`: key -> text.
@@ -19,8 +19,11 @@ interface ConfigRow {
   value: string
 }
 
-/** Throws when Supabase is configured but unreachable: a run must fail loudly, not fall back silently. */
-export async function loadRemoteConfig(supabaseUrl: string, serviceKey: string): Promise<RemoteConfig> {
+/** Throws when Supabase is unreachable: a run must fail loudly, not fall back silently. */
+export const loadRemoteConfig = async (
+  supabaseUrl: string,
+  serviceKey: string
+): Promise<RemoteConfig> => {
   const rows = await fetchJson<ConfigRow[]>(
     `${supabaseUrl}/rest/v1/radar_config?select=key,value`,
     { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` }
@@ -35,12 +38,12 @@ export async function loadRemoteConfig(supabaseUrl: string, serviceKey: string):
     searchBaseUrl: map.get('search_base_url') ?? null,
     siteAlias: map.get('site_alias') ?? null
   };
-}
+};
 
-function parseList(raw: string | undefined): string[] | null {
+const parseList = (raw: string | undefined): string[] | null => {
   if (!raw) return null;
 
   const items = raw.split(',').map(item => item.trim()).filter(Boolean);
 
   return items.length > 0 ? items : null;
-}
+};
