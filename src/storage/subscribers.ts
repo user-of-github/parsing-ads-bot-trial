@@ -15,6 +15,7 @@ interface SubscriberRow {
 }
 
 interface TelegramUpdate {
+  update_id: number;
   message?: { chat?: { id?: number }; text?: string };
   edited_message?: { chat?: { id?: number } }
 }
@@ -77,7 +78,18 @@ const onboardNewUsers = async (
       continue;
     }
 
-    if (!text.startsWith('/')) chats.add(String(chat.id));
+    // /start and any plain text subscribe; other commands are ignored.
+    if (text.startsWith('/start') || !text.startsWith('/')) chats.add(String(chat.id));
+  }
+
+  // Confirm processed updates so Telegram drops them: without the offset
+  // every run would re-read the same 24-hour backlog and re-send replies.
+  if (updates.length > 0) {
+    const lastUpdateId = updates[updates.length - 1]!.update_id;
+    await fetchJson<TelegramUpdatesResponse>(
+      `https://api.telegram.org/bot${telegramToken}/getUpdates?offset=${lastUpdateId + 1}&limit=1`,
+      {}
+    );
   }
 
   // A chat that sent both /stop and a follow-up message counts as active again.
