@@ -16,8 +16,8 @@ const main = async (): Promise<number> => {
     return 1;
   }
 
-  if (config.telegram.token && config.telegram.chatIds.length === 0) {
-    console.warn('TELEGRAM_BOT_TOKEN задан, но TELEGRAM_CHAT_ID пуст: сообщения не уйдут.');
+  if (config.telegram.token) {
+    console.log('Подписчики берутся из Supabase (radar_subscribers); новые подключаются командой /start боту.');
   }
 
   const result = await runOnce(config);

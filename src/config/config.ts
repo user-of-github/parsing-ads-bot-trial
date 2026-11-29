@@ -33,9 +33,7 @@ export interface Config {
 }
 
 export interface TelegramConfig {
-  token: string;
-  /** Recipients; multiple ids are comma-separated. */
-  chatIds: string[]
+  token: string
 }
 
 export const loadConfig = (argv: string[], env: NodeJS.ProcessEnv): Config => {
@@ -57,8 +55,7 @@ export const loadConfig = (argv: string[], env: NodeJS.ProcessEnv): Config => {
     model: env.DASHSCOPE_MODEL ?? DEFAULT_MODEL,
     dryRun: env.DRY_RUN === '1' || env.DRY_RUN === 'true',
     telegram: {
-      token: env.TELEGRAM_BOT_TOKEN ?? '',
-      chatIds: splitList(env.TELEGRAM_CHAT_ID) ?? []
+      token: env.TELEGRAM_BOT_TOKEN ?? ''
     }
   };
 };

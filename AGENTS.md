@@ -91,23 +91,26 @@ The full list with comments is in `.env.example`.
 | `SUPABASE_URL` | for Supabase | — | Project URL from Settings → API |
 | `SUPABASE_SERVICE_ROLE_KEY` | for Supabase | — | service_role key, bypasses RLS. Secrets only |
 | `TELEGRAM_BOT_TOKEN` | for delivery | — | token from @BotFather |
-| `TELEGRAM_CHAT_ID` | for delivery | — | your chat_id, multiple allowed, comma-separated |
 | `MATCH_THRESHOLD` | no | `60` | match threshold |
 | `DASHSCOPE_MODEL` | no | `deepseek-v4.1-flash` | cheap model, replies with one number |
 | `DRY_RUN` | no | `0` | `1` — do not write state |
 
-## How to get chat_id
+## Subscribers
 
-1. Send any message to your bot.
-2. Open `https://api.telegram.org/bot<TOKEN>/getUpdates`.
-3. Take `result[0].message.chat.id`.
+Recipients live in the `radar_seen`-adjacent table `radar_subscribers`
+(Supabase), not in the environment. A user subscribes by sending any
+message or `/start` to the bot; the next run picks the chat up from
+`getUpdates`, stores it and sends a welcome text built from the live
+config (keywords + profile). `/stop` deactivates the chat and sends a
+confirmation. Digests go to all active subscribers.
 
 ## Supabase
 
-Two tables, accessed via REST (`fetch`, no SDK) with the service_role key.
+Three tables, accessed via REST (`fetch`, no SDK) with the service_role key.
 Schema and seed data are in `migrations/`: `001_create_tables.sql` (tables +
-RLS) and `002_seed_config.sql` (config rows, idempotent). Apply both via
-SQL Editor when setting up a new project.
+RLS), `002_seed_config.sql` (config rows, idempotent) and `003_multiuser.sql`
+(subscribers + the `score` column). Apply all via SQL Editor when setting
+up a new project.
 
 ### radar_config
 
@@ -128,15 +131,26 @@ Key-value config. Edited via Table Editor, no commits needed:
 | `site` | site key, logically references `site_alias` |
 | `vacancy_id` | listing id on the site |
 | `title` | title at processing time |
+| `score` | LLM score; already-scored listings are never re-scored |
 | `found_at` | when it was processed |
 
 Primary key `(site, vacancy_id)`: identical ids on different sites do not
-collide. Rows older than 90 days are pruned on every save.
+collide. The state is shared between subscribers; a scored listing is
+never sent to the LLM again. Rows older than 90 days are pruned on every
+save.
+
+### radar_subscribers
+
+| Column | Meaning |
+|---|---|
+| `chat_id` | Telegram chat id of a subscriber |
+| `created_at` | when they subscribed |
+| `active` | `false` after `/stop` |
 
 ### RLS
 
-RLS is enabled on both tables with no policies. The anon key reads nothing;
-the bot uses service_role, which bypasses RLS.
+RLS is enabled on all three tables with no policies. The anon key reads
+nothing; the bot uses service_role, which bypasses RLS.
 
 ### Settings priority
 
@@ -174,7 +188,6 @@ git push -u origin main
 |---|---|
 | `DASHSCOPE_API_KEY` | Alibaba Cloud key |
 | `TELEGRAM_BOT_TOKEN` | token from @BotFather |
-| `TELEGRAM_CHAT_ID` | your chat_id |
 | `SUPABASE_URL` | Project URL from Supabase |
 | `SUPABASE_SERVICE_ROLE_KEY` | service_role key |
 
