@@ -100,8 +100,10 @@ export const runPipeline = async (
 
   const matches = filterByThreshold(rated, config.threshold);
 
+  // Remember with the score: an already-scored listing is never re-scored,
+  // new subscribers simply receive it from the shared state.
   for (const listing of rated) {
-    if (listing.score === null) markSeen(state, listing);
+    markSeen(state, listing, listing.score);
   }
 
   // Failed descriptions are retried next run: they are not remembered.

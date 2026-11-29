@@ -1,24 +1,39 @@
 import type { Config } from '../config/config.ts';
 import { runPipeline, type PipelineResult } from './pipeline.ts';
-import { renderMessages, renderHeader, renderTable } from '../report/report.ts';
+import { loadRemoteConfig } from '../storage/remote-config.ts';
+import { renderMessages, renderTable } from '../report/report.ts';
 import { createStorage } from '../storage/storage.ts';
+import { loadSubscribers } from '../storage/subscribers.ts';
 import { sendMessages } from '../telegram/telegram.ts';
 
-/** Shared scenario for every entry point: run the pipeline, print and send the result. */
+/**
+ * Shared scenario for every entry point: onboard subscribers, run the
+ * pipeline, deliver the digest to every active chat.
+ */
 export const runOnce = async (config: Config): Promise<RunOnceResult> => {
   const storage = createStorage(config);
+  const remote = await loadRemoteConfig(config.supabaseUrl, config.supabaseServiceKey);
+
+  const subscribers = await loadSubscribers(
+    config.supabaseUrl,
+    config.supabaseServiceKey,
+    config.telegram.token,
+    remote
+  );
+  const chatIds = subscribers.map(subscriber => subscriber.chatId);
+
+  console.log(`подписчиков: ${chatIds.length}`);
+
   const result = await runPipeline(config, storage);
 
   const messages = renderMessages(result.matches);
-  // An empty list renders as a short "nothing new yet" note, so it is sent too.
-  if (messages.length === 0) messages.push(renderHeader(result.matches));
   let telegramSent = 0;
   const telegramErrors: string[] = [];
 
-  const shouldSend = messages.length > 0 && config.telegram.token && config.telegram.chatIds.length > 0;
+  const shouldSend = messages.length > 0 && config.telegram.token && chatIds.length > 0;
 
   if (shouldSend) {
-    const delivery = await sendMessages(messages, config.telegram);
+    const delivery = await sendMessages(messages, { token: config.telegram.token, chatIds });
 
     telegramSent = delivery.sent;
     telegramErrors.push(...delivery.errors);

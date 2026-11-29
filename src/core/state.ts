@@ -3,7 +3,8 @@ import type { Listing, SeenState } from './types.ts';
 
 /**
  * Pure state operations. Storage lives in Supabase.
- * The dedup key is `${site}:${id}`: identical ids on different sites do not collide.
+ * The dedup key is `${site}:${id}`: the seen-state is shared between
+ * subscribers, identical ids on different sites do not collide.
  */
 
 export const emptyState = (): SeenState => ({ version: STATE_VERSION, seen: {} });
@@ -13,8 +14,8 @@ export const seenKey = (site: string, id: string): string => `${site}:${id}`;
 export const isSeen = (state: SeenState, site: string, listingId: string): boolean =>
   Object.hasOwn(state.seen, seenKey(site, listingId));
 
-export const markSeen = (state: SeenState, listing: Listing, at = new Date()): void => {
-  state.seen[seenKey(listing.site, listing.id)] = { title: listing.title, foundAt: at.toISOString() };
+export const markSeen = (state: SeenState, listing: Listing, score: number | null, at = new Date()): void => {
+  state.seen[seenKey(listing.site, listing.id)] = { title: listing.title, score, foundAt: at.toISOString() };
 };
 
 /** Keeps only listings that are not in the state yet. */
@@ -44,11 +45,13 @@ export const mergeListings = (lists: Listing[][]): Listing[] => {
 
   for (const list of lists) {
     for (const listing of list) {
-      const existing = merged.get(seenKey(listing.site, listing.id));
+      const key = `${listing.site}:${listing.id}`;
 
       // The first entry wins: it is fresher by search order. Others only add keywords.
+      const existing = merged.get(key);
+
       if (!existing) {
-        merged.set(seenKey(listing.site, listing.id), { ...listing, keywords: [...listing.keywords] });
+        merged.set(key, { ...listing, keywords: [...listing.keywords] });
         continue;
       }
 

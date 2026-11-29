@@ -6,13 +6,23 @@ interface SeenRow {
   site: string;
   vacancy_id: string;
   title: string;
+  score: number | null;
+  found_at: string
+}
+
+interface NewSeenRow {
+  site: string;
+  vacancy_id: string;
+  title: string;
+  score: number | null;
   found_at: string
 }
 
 /**
- * State in Supabase, table `radar_seen`. The dedup key is `${site}:${vacancy_id}`,
- * matching the key in `SeenState`. Fields are kept via closure instead of
- * parameter properties: native type stripping does not support them.
+ * State in Supabase, table `radar_seen`. The dedup key is
+ * `${site}:${vacancy_id}`, matching the key in `SeenState`.
+ * Fields are kept via a constructor instead of parameter properties:
+ * native type stripping does not support them.
  */
 export class SupabaseSeenStorage implements SeenStorage {
   private readonly url: string;
@@ -25,14 +35,14 @@ export class SupabaseSeenStorage implements SeenStorage {
 
   public async load(): Promise<SeenState> {
     const rows = await fetchJson<SeenRow[]>(
-      `${this.url}/rest/v1/radar_seen?select=site,vacancy_id,title,found_at`,
+      `${this.url}/rest/v1/radar_seen?select=site,vacancy_id,title,score,found_at`,
       this.headers()
     );
 
     const seen: SeenState['seen'] = {};
 
     for (const row of rows) {
-      seen[seenKey(row.site, row.vacancy_id)] = { title: row.title, foundAt: row.found_at };
+      seen[seenKey(row.site, row.vacancy_id)] = { title: row.title, score: row.score, foundAt: row.found_at };
     }
 
     return { version: 1, seen };
@@ -46,6 +56,7 @@ export class SupabaseSeenStorage implements SeenStorage {
       await this.insert(fresh.map(([key, record]) => ({
         ...splitKey(key),
         title: record.title,
+        score: record.score,
         found_at: record.foundAt
       })));
     }
@@ -54,7 +65,7 @@ export class SupabaseSeenStorage implements SeenStorage {
   }
 
   /** Inserts rows in a batch; duplicate keys are merged, not an error. */
-  private async insert(rows: SeenRow[]): Promise<void> {
+  private async insert(rows: NewSeenRow[]): Promise<void> {
     const response = await fetch(`${this.url}/rest/v1/radar_seen`, {
       method: 'POST',
       headers: {

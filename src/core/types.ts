@@ -23,16 +23,19 @@ export interface RatedListing extends Listing {
 
 export interface SeenRecord {
   title: string;
+  /** LLM score at processing time; null when scoring failed. */
+  score: number | null;
   /** ISO string: when the listing was first processed. */
   foundAt: string
 }
 
 export interface SeenState {
   version: number;
+  /** Keys are `${site}:${id}`; the state is shared between subscribers. */
   seen: Record<string, SeenRecord>
 }
 
-/** State storage: local file, GCS or Supabase. */
+/** State storage: Supabase. */
 export interface SeenStorage {
   load(): Promise<SeenState>;
   save(state: SeenState): Promise<void>
