@@ -63,7 +63,7 @@ const onboardNewUsers = async (
   const updates = payload.result ?? [];
 
   const chats = new Set<string>();
-  let stopped = false;
+  const stopped = new Set<string>();
 
   for (const update of updates) {
     const chat = update.message?.chat ?? update.edited_message?.chat;
@@ -72,12 +72,27 @@ const onboardNewUsers = async (
     const text = update.message?.text ?? '';
 
     if (text.startsWith('/stop')) {
-      stopped = true;
+      stopped.add(String(chat.id));
       await deactivate(supabaseUrl, serviceKey, String(chat.id));
       continue;
     }
 
     if (!text.startsWith('/')) chats.add(String(chat.id));
+  }
+
+  // A chat that sent both /stop and a follow-up message counts as active again.
+  for (const chatId of stopped) chats.delete(chatId);
+
+  // Deactivation happened in the database; confirm it to the user's chat.
+  if (stopped.size > 0) {
+    const confirmed = [...stopped].filter(chatId => !chats.has(chatId));
+
+    if (confirmed.length > 0) {
+      await sendMessages(
+        ['Отписал. Подборки приходить больше не будут. Захочешь вернуться — просто напиши мне что-нибудь.'],
+        { token: telegramToken, chatIds: confirmed }
+      );
+    }
   }
 
   if (chats.size === 0) return [];
@@ -117,8 +132,6 @@ const onboardNewUsers = async (
   const welcome = renderWelcome(remote);
 
   await sendMessages([welcome], { token: telegramToken, chatIds: fresh });
-
-  if (stopped) console.log('кто-то отписался (/stop)');
 
   return fresh;
 };
