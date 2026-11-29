@@ -1,14 +1,9 @@
 name: Radar
 
 # Триггеры:
-# - schedule: два прогона в день по cron (UTC, срабатывает с задержкой до ~40 мин):
-#   07:00 UTC = 10:00 Минск, 12:00 UTC = 15:00 Минск
+# - repository_dispatch: Supabase pg_cron дергает GitHub API (главное расписание)
 # - workflow_dispatch: кнопка «Run workflow» в UI для ручной проверки
 on:
-  schedule:
-    - cron: "0 7 * * *"
-    - cron: "0 12 * * *"
-  # External trigger: Supabase pg_cron calls the repository_dispatch API.
   repository_dispatch:
     types: [radar-run]
   workflow_dispatch:
